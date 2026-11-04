@@ -3,7 +3,9 @@ import matplotlib as mpl
 import matplotlib.pyplot as plt
 from matplotlib import colors
 import matplotlib.patches as mpatches
+
 from src.symmetry.detectives import DATA_TO_COLOR
+from src.cuda_sweep.errors import errors
 
 
 def set_random_color_map(system_dim, kneadings_len):
@@ -155,33 +157,6 @@ def plot_mode_map(kneadings_data, set_color_map, param_x_caption, param_y_captio
     grid_matrix = np.full((param_y_count, param_x_count), -1.1)
     grid_matrix[idxs_y, idxs_x] = kneadings
 
-    # special_mask = grid_matrix < 0
-    # normal_mask = grid_matrix >= 0
-    #
-    # if np.any(normal_mask):
-    #     plt.pcolormesh(unique_params_x, unique_params_y,
-    #                    np.ma.masked_where(special_mask, grid_matrix),
-    #                    cmap=set_color_map(),
-    #                    shading='nearest',
-    #                    vmin=0, vmax=1,
-    #                    rasterized=True)
-    #
-    # if np.any(special_mask):
-    #     min_val = -1.0
-    #     max_val = -0.1
-    #
-    #     negative_normalized = (grid_matrix[special_mask] - min_val) / (max_val - min_val)
-    #
-    #     gradient_data = np.full_like(grid_matrix, np.nan)
-    #     gradient_data[special_mask] = negative_normalized
-    #
-    #     plt.pcolormesh(unique_params_x, unique_params_y,
-    #                    gradient_data,
-    #                    cmap='gray',
-    #                    shading='nearest',
-    #                    vmin=0, vmax=1,
-    #                    rasterized=True)
-
     plot_grid_with_errors(unique_params_x, unique_params_y, grid_matrix,
                           cmap=set_color_map(), vmin=0, vmax=1)
 
@@ -194,22 +169,6 @@ def plot_regularity_data(regularity_data, param_x_caption, param_y_caption, plot
     fig, unique_x, unique_y, nx, ny = prepare_mode_map(
         params_x, params_y, param_x_caption, param_y_caption, plot_settings
     )
-
-    grid_matrix = np.full((ny, nx), -1.1)
-    grid_matrix[idxs_y, idxs_x] = regularity_set
-
-    # plot_data = np.ma.masked_where(grid_matrix < 0, grid_matrix)
-    #
-    # custom_cmap = colors.ListedColormap(['black'])
-    # custom_cmap.set_over('white')
-    # custom_cmap.set_bad('gray')
-    #
-    # plt.pcolormesh(unique_x, unique_y,
-    #                plot_data,
-    #                cmap=custom_cmap,
-    #                shading='nearest',
-    #                vmin=-1e-6, vmax=1e-6,
-    #                rasterized=True)
 
     grid_matrix = np.full((ny, nx), -1.1)
     grid_matrix[idxs_y, idxs_x] = regularity_set
@@ -243,44 +202,47 @@ def plot_complexity_data(complexity_data, param_x_caption, param_y_caption, plot
     fig, unique_x, unique_y, nx, ny = prepare_mode_map(
         params_x, params_y, param_x_caption, param_y_caption, plot_settings
     )
+    ax = plt.gca()
 
     grid_matrix = np.full((ny, nx), -1.1)
     grid_matrix[idxs_y, idxs_x] = complexity_set
-    # plot_data = np.ma.masked_where(grid_matrix < 0, grid_matrix)
-    #
-    # custom_cmap = plt.get_cmap('gist_rainbow').copy()
-    # custom_cmap.set_under('black')
-    # custom_cmap.set_bad('gray')
-    #
-    # plt.pcolormesh(unique_x, unique_y,
-    #                plot_data,
-    #                cmap=custom_cmap,
-    #                shading='nearest',
-    #                vmin=1.0, vmax=4.0,
-    #                rasterized=True)
 
     custom_cmap = plt.get_cmap('gist_rainbow').copy()
-    custom_cmap.set_under('black')
+    norm = colors.Normalize(vmin=1.0, vmax=4.0)
+    grayscale_cmap = plt.get_cmap('gray').copy()
+    grayscale_norm = colors.Normalize(vmin=-1.0, vmax=0.0)
 
     plot_grid_with_errors(unique_x, unique_y, grid_matrix,
                           cmap=custom_cmap, vmin=1.0, vmax=4.0)
 
     # legend
     legend_vals = np.unique([val for val in complexity_set if val > 0]).astype(int)
-    norm = colors.Normalize(vmin=1.0, vmax=4.0)
-
     legend_patches = [
-        # mpatches.Patch(color='black', label='Irregular'),
-        mpatches.Patch(color='gray', label='Error'),
         *[mpatches.Patch(color=custom_cmap(norm(p)), label=f'{p}') for p in legend_vals]
     ]
-    plt.legend(
+    legend = ax.legend(
         handles=legend_patches,
         title="Complexity",
         loc='upper left',
         bbox_to_anchor=(1.05, 1),
         borderaxespad=0.
     )
+    ax.add_artist(legend)
+
+    # error legend
+    # error_legend_vals = np.unique([val for val in complexity_set if val < 0])
+    # error_val_to_descr = {info['val'] / 100.0: info['descr'] for info in errors.values()}
+    # error_legend_patches = [
+    #     *[mpatches.Patch(color=grayscale_cmap(grayscale_norm(p)), label=f'{error_val_to_descr[p]}')
+    #       for p in error_legend_vals]
+    # ]
+    # plt.legend(
+    #     handles=error_legend_patches,
+    #     title="Errors",
+    #     loc='lower left',
+    #     bbox_to_anchor=(1.05, 0),
+    #     borderaxespad=0.
+    # )
 
     return fig
 
@@ -361,7 +323,7 @@ def plot_detectives_data(detectives_data, proximitiesRule, param_x_caption, para
     # legend
     legend_patches = [
         mpatches.Patch(color='white', label='No init'),
-        mpatches.Patch(color='lightgray', label='Equilibrium'),
+        # mpatches.Patch(color='lightgray', label='Equilibrium'),
         mpatches.Patch(color='red', label='T1'),
         mpatches.Patch(color='yellow', label='T2'),
         mpatches.Patch(color='green', label='T0')

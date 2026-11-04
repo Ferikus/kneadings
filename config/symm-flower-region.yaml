@@ -22,6 +22,20 @@ defaultSystem:
 # "steps": how many nodes between [min, max] including endpoints
 # "caption": LaTeX version of parameter name, used for plotting
 grid:
+#  first:
+#    caption: \alpha
+#    left_n: 500
+#    left_step: 0.0005
+#    name: a
+#    right_n: 900
+#    right_step: 0.0005
+#  second:
+#    caption: \beta
+#    down_n: 600
+#    down_step: 0.0005
+#    name: b
+#    up_n: 60
+#    up_step: 0.0005
   first:
     left_n: 200
     right_n: 175
@@ -37,7 +51,7 @@ grid:
     name: b
     caption: \beta
 # name of the task to perform
-task: regularity
+task: symmetry_detectives
 # next entry must have the same name as value for "task" key
 # stores parameters for performing task function, depends on what
 # task function needs
@@ -47,30 +61,30 @@ sf_grid:
   input_data: './output/symmetry-test_2026-06-12_13-47-36.hdf5'
 regularity:
   dt: 0.01
-  n: 500_00
+  n: 50000 #200_000_00
   stride: 1
-  kneadings_start: 4
-  kneadings_end: 14
-  input_data:
+  kneadings_start: 0 #100
+  kneadings_end: 7 #699
+  input_data: './output/symm-flower-region_2026-10-10_23-19-17.hdf5'
 complexity:
   dt: 0.01
-  n: 200_000_00
+  n: 20_000_00
   stride: 1
   kneadings_start: 100
   kneadings_end: 699
-  input_data: # './output/symm-flower-region_2026-09-16_01-58-40.hdf5'
+  input_data: './output/symm-flower-region_2026-10-10_23-19-17.hdf5'
 periodicity:
   dt: 0.01
-  n: 200000_00
+  n: 50000 #200_000_00
   stride: 1
-  kneadings_start: 100
-  kneadings_end: 699
-  input_data:
+  kneadings_start: 7 #100
+  kneadings_end: 14 #699
+  input_data: './output/symm-flower-region_2026-10-10_23-19-17.hdf5'
 symmetry_detectives:
   dt: 0.01
   nStepsSkip: 10_00
-  nStepsAttractor: 500_00
-  input_data:
+  nStepsAttractor: 500_00  #  2_000_00  # 10_000_00
+  input_data: #  './output/symm-flower-region_2026-10-26_19-06-19.hdf5'  # './output/symm-flower-region_2026-10-26_19-19-41.hdf5'
 # information for saving files
 # "directory": where save it
 # "mask": what is the prefix
@@ -87,6 +101,13 @@ output:
 # some functions might use additional keyword-arguments
 # we can pass them through "misc" dictionary
 misc:
+  # auxilary info for symmetry_detectives
+  # - "mode": "time" or "space"
+  # - "logD01_threshold" and "logD02_threshold": thresholds for plotting
+  symmetry_detectives:
+    mode: space
+    logD01_threshold: -4.16  #-1.06
+    logD02_threshold: -1.08  #-1.08
   plot_settings:
     default:
       lines.linewidth: 6

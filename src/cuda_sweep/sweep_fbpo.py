@@ -170,34 +170,18 @@ def det4x4(m, det):
 
 @cuda.jit(device=True)
 def bary_expansion(pt, bary_coords):
-    pt_o = cuda.local.array(3, dtype=np.float64)
-    pt_a = cuda.local.array(3, dtype=np.float64)
-    pt_b = cuda.local.array(3, dtype=np.float64)
-    pt_c = cuda.local.array(3, dtype=np.float64)
-    pt_w = cuda.local.array(3, dtype=np.float64)
-    vec_wa = cuda.local.array(3, dtype=np.float64)
-    vec_wb = cuda.local.array(3, dtype=np.float64)
-    vec_wc = cuda.local.array(3, dtype=np.float64)
-    vec_wo = cuda.local.array(3, dtype=np.float64)
     mat_bary = cuda.local.array(16, dtype=np.float64)
     modified_mat = cuda.local.array(16, dtype=np.float64)
     rhs = cuda.local.array(4, dtype=np.float64)
 
-    pt_o[0] = 0.0; pt_o[1] = 0.0; pt_o[2] = 0.0
-    pt_a[0] = 0.0; pt_a[1] = 0.0; pt_a[2] = 2*np.pi
-    pt_b[0] = 0.0; pt_b[1] = 2*np.pi; pt_b[2] = 2*np.pi
-    pt_c[0] = 2*np.pi; pt_c[1] = 2*np.pi; pt_c[2] = 2*np.pi
+    pt_w = (0.5*np.pi, np.pi, 1.5*np.pi)
 
-    pt_w[0] = 0.25 * (pt_a[0] + pt_b[0] + pt_c[0] - 3 * pt_o[0])
-    pt_w[1] = 0.25 * (pt_a[1] + pt_b[1] + pt_c[1] - 3 * pt_o[1])
-    pt_w[2] = 0.25 * (pt_a[2] + pt_b[2] + pt_c[2] - 3 * pt_o[2])
+    vec_wo = (-0.5*np.pi, -1.0*np.pi, -1.5*np.pi)
+    vec_wa = (-0.5*np.pi, -1.0*np.pi, 0.5*np.pi)
+    vec_wb = (-0.5*np.pi, 1.0*np.pi, 0.5*np.pi)
+    vec_wc = (1.5*np.pi, 1.0*np.pi, 0.5*np.pi)
 
     for i in range(3):
-        vec_wa[i] = pt_a[i] - pt_w[i]
-        vec_wb[i] = pt_b[i] - pt_w[i]
-        vec_wc[i] = pt_c[i] - pt_w[i]
-        vec_wo[i] = pt_o[i] - pt_w[i]
-
         mat_bary[4 * i] = vec_wa[i]
         mat_bary[4 * i + 1] = vec_wb[i]
         mat_bary[4 * i + 2] = vec_wc[i]
@@ -232,11 +216,15 @@ def get_domain_num(bary_expansion):
     min_coord = bary_expansion[0]
     i = 0
     domain_num = i
+
     while i < 4:
         if bary_expansion[i] < min_coord:
             min_coord = bary_expansion[i]
             domain_num = i
         i += 1
+
+    # consider the offset (+ 1) to appoint number zero to the starting thetrahedron
+    domain_num = (domain_num + 1) % 4
     return domain_num
 
 

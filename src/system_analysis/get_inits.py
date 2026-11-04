@@ -55,10 +55,13 @@ def continue_equilibrium(rhs, jac, get_params, set_params, param_to_index, param
                 neighbors.append(grid[nj][ni].coordinates)
 
         eq_obj = None
-        for guess in neighbors:
-            eq_obj = find_equilibrium_by_guess(rhs, jac, initial_guess=guess)
-            if eq_obj is not None:
-                break
+        if not neighbors:
+            eq_obj = find_equilibrium_by_guess(rhs, jac, initial_guess=start_eq_coords)
+        else:
+            for guess in neighbors:
+                eq_obj = find_equilibrium_by_guess(rhs, jac, initial_guess=guess)
+                if eq_obj is not None:
+                    break
 
         if eq_obj is not None:
             grid[curr_j][curr_i] = eq_obj

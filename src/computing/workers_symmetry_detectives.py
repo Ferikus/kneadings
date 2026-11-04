@@ -3,8 +3,9 @@ import numpy as np
 import matplotlib.pyplot as plt
 import io
 
-from src.computing.engines import (get_config_data, check_config_correspondence, save_data)
-from src.symmetry.detectives import sweep_detective, makeRuleOne
+from src.computing.engines import get_config_data, check_config_correspondence, save_data
+from src.symmetry.detectives import (symmetry_type_compute_time_integrator, symmetry_type_compute_space_integrator,
+                                      make_sweep_detective, make_sweep_detective_threads, makeRuleOne)
 from src.plotting.plot_mode_map import plot_detectives_data
 
 ### to connect with workers file
@@ -35,6 +36,8 @@ def worker_symmetry_detectives(config, initResult, timeStamp):
     nStepsAttractor = int(detectives_params['nStepsAttractor'])
     input_data_path = detectives_params['input_data']
 
+    mode = config['misc']['symmetry_detectives']['mode']
+
     inits = initResult['inits']
     nones = initResult['nones']
     params_x = initResult['params_x']
@@ -49,6 +52,17 @@ def worker_symmetry_detectives(config, initResult, timeStamp):
         detectives_outputs = np.column_stack((data[4], data[5], data[6], data[7]))
     else:
         def_params = [w, a, b, r]
+
+        # сделать по условию
+        if mode == 'time':
+            symmetry_type_compute = symmetry_type_compute_time_integrator
+        elif mode == 'space':
+            symmetry_type_compute = symmetry_type_compute_space_integrator
+        else:
+            raise ValueError("Please specify the integrating mode in the misc: symmetry detectives.")
+
+        sweep_detective_threads = make_sweep_detective_threads(symmetry_type_compute)
+        sweep_detective = make_sweep_detective(sweep_detective_threads)
         detectives_outputs = sweep_detective(
             inits,
             nones,
@@ -82,6 +96,10 @@ def post_symmetry_detectives(config, initResult, workerResult, grid, startTime):
 
     plot_settings = config['misc']['plot_settings']['default']
 
+    symdet_misc = config['misc']['symmetry_detectives']
+    logD01_threshold = symdet_misc['logD01_threshold']
+    logD02_threshold = symdet_misc['logD02_threshold']
+
     inits = initResult['inits']
     nones = initResult['nones']
     params_x = initResult['params_x']
@@ -104,7 +122,10 @@ def post_symmetry_detectives(config, initResult, workerResult, grid, startTime):
                       params_y,
                       detectives_outputs]
 
-    fig = plot_detectives_data(detectives_data, makeRuleOne(-1.06, -1.08), param_x_caption, param_y_caption, plot_settings) #-2.0, -1.5
+    # fig = plot_detectives_data(detectives_data, makeRuleOne(-2.0, -1.5), param_x_caption, param_y_caption, plot_settings)
+    # fig = plot_detectives_data(detectives_data, makeRuleOne(-1.06, -1.08), param_x_caption, param_y_caption, plot_settings)
+    # fig = plot_detectives_data(detectives_data, makeRuleOne(-1.25, -1.9), param_x_caption, param_y_caption, plot_settings)
+    fig = plot_detectives_data(detectives_data, makeRuleOne(logD01_threshold, logD02_threshold), param_x_caption, param_y_caption, plot_settings)
     plt.title(f"(${param_x_caption}$, ${param_y_caption}$)-parameter symmetry type map")
     plt.tight_layout()
     plt.show()

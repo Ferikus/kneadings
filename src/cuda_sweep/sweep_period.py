@@ -8,6 +8,7 @@ import numpy as np
 from numba import cuda
 
 from src.cuda_sweep.sweep_fbpo import stepper_rk4, reduced_rhs, event_cross_plane, bary_expansion, get_domain_num
+from src.cuda_sweep.errors import errors
 
 DIM = 4
 DIM_REDUCED = DIM - 1
@@ -22,10 +23,10 @@ MAX_PERIOD_LENGTH = MAX_KNEADINGS_LENGTH // 2
 ALPHABET_SIZE = 4
 
 # CannotProcessSequenceError = -1
-KneadingDoNotEndError = -0.1
-InfinityError = -0.85
-InEquilibriumError = -0.20
-NoInitFoundError = -1.0
+KneadingDoNotEndError = errors['KneadingsDoNotEndError']['val'] / 100.0
+InfinityError = errors['InfinityError']['val'] / 100.0
+InEquilibriumError = errors['InEquilibriumError']['val'] / 100.0
+NoInitFoundError = errors['NoInitFoundError']['val'] / 100.0
 
 @cuda.jit(device=True)
 def find_period_of_sequence(sequence, len_sequence):
