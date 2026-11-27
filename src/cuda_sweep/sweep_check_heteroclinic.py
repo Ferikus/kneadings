@@ -16,18 +16,23 @@ INFINITY = 20.0
 IN_EQUILIBRIUM = 1e-2
 
 
-def get_manifold_vectors(eq_obj, mode):
+def get_manifold_vectors(eq_obj):
     """Returns basis of a 2d manifold"""
+    assert len(eq_obj.coordinates) == 3, "Not a 3D equilibrium object"
+
     eigenvalues = np.array(eq_obj.eigenvalues)
+    pos_eigvals = np.sum(eigenvalues.real > 0)
+    assert pos_eigvals != 3 or pos_eigvals != 0, "Does not have a 2D manifold (stable or unstable)"
+
     vectors = np.array(eq_obj.eigvectors)
 
-    if mode == 'unstable':
+    if pos_eigvals == 2:  # unstable
         indices = np.where(eigenvalues.real > 1e-8)[0]
-    else:
+    else:  # stable
         indices = np.where(eigenvalues.real < -1e-8)[0]
 
-    if len(indices) < 2:
-        raise ValueError(f"Not enough eigenvectors for 2d {mode} manifold")
+    # if len(indices) < 2:
+    #     raise ValueError(f"Not enough eigenvectors for 2d {mode} manifold")
 
     if np.abs(eigenvalues[indices[0]].imag) > 1e-10:
         v1 = vectors[indices[0]].real
@@ -111,7 +116,7 @@ if __name__ == "__main__":
     # n = 1000000  # количество шагов интегрирования
     # stride = 1  # количество шагов интегрировния за раз
 
-    u1, u2 = get_manifold_vectors(eq_sf, mode='unstable')  # неустойчивое многообразие седло-фокуса
+    u1, u2 = get_manifold_vectors(eq_sf)  # mode='unstable' неустойчивое многообразие седло-фокуса
 
     angles = np.linspace(0, 2 * np.pi, p, endpoint=False)
     inits = np.array([sf_coords + eps * (np.cos(a) * u1 + np.sin(a) * u2) for a in angles])
@@ -142,7 +147,7 @@ if __name__ == "__main__":
             target_eq_type = target_eq.getEqType(sf.STD_PRECISION)
 
             if sf.is3DSaddleWith1dU(target_eq, sf.STD_PRECISION):
-                s1, s2 = get_manifold_vectors(target_eq, mode='stable')  # устойчивое для седла
+                s1, s2 = get_manifold_vectors(target_eq)  # mode='stable' устойчивое для седла
                 normal_s = np.cross(s1, s2)  # нормаль к плоскости седла (коэффициенты аппроксимации плоскостью
                 residual = np.dot(final_pt - target_eq_coords, normal_s)  # значение невязки в последней точке и в седле
 
