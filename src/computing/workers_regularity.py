@@ -3,7 +3,7 @@ import matplotlib.pyplot as plt
 import io
 
 from src.computing.engines import save_data
-from src.cuda_sweep.sweep_period import sweep_period_metrics, unpack_period_metrics
+from src.cuda_sweep.sweep_period import sweep_period_metrics, unpack_regularity
 from src.routing.route_exploring import get_grid_points_along_line
 from src.plotting.plot_mode_map import plot_regularity_data
 from src.computing.workers import registry, make_kneadings_based_worker
@@ -39,7 +39,7 @@ def post_regularity(config, initResult, workerResult, grid, startTime):
     inner_sf_set = initResult['inner_sf_set']
 
     packed_set = workerResult['task_core_data']
-    regularity_set, complexity_set, periodicity_set = unpack_period_metrics(packed_set)
+    regularity_set = unpack_regularity(packed_set)
 
     idxs_x = []
     idxs_y = []
@@ -50,7 +50,7 @@ def post_regularity(config, initResult, workerResult, grid, startTime):
 
     regularity_data = [idxs_x, idxs_y, params_x, params_y, regularity_set]
 
-    fig = plot_regularity_data(
+    fig, ax = plot_regularity_data(
         regularity_data, param_x_caption, param_y_caption, plot_settings
     )
     plt.title(f"(${param_x_caption}$, ${param_y_caption}$)-parameter regularity map\n"
@@ -68,8 +68,6 @@ def post_regularity(config, initResult, workerResult, grid, startTime):
               f"regularity {regularity_desc}")
 
     fig.canvas.mpl_connect('button_press_event', onclick)
-    plt.tight_layout()
-    plt.show()
 
     # saving
     with io.BytesIO() as buff:
@@ -105,7 +103,6 @@ def post_regularity(config, initResult, workerResult, grid, startTime):
     img_extension = config['output']['imageExtension']
     plot_outname = makeFinalOutname(config, initResult, img_extension, startTime)
     fig.savefig(plot_outname, bbox_inches='tight')
-    plt.close(fig)
     print("Regularity map successfully saved")
 
     hdf5_data = [idxs_x, idxs_y, params_x, params_y, packed_set]
@@ -113,3 +110,6 @@ def post_regularity(config, initResult, workerResult, grid, startTime):
     save_data(hdf5_outname, hdf5_data, txt_records, mode_map_data, inits, nones,
               inner_sf_set, config)
     print("Dataset successfully saved")
+
+    plt.show()
+    plt.close(fig)

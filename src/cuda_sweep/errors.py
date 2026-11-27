@@ -3,18 +3,18 @@
 
 errors = {
     'NoInitFoundError': {
-        'val': -80,
+        'val': -100,
         'descr': 'No init'
     },
     'InfinityError': {
-        'val': -60,
+        'val': -85,
         'descr': 'Infinity'
     },
     'InEquilibriumError': {
         'val': -20,
         'descr': 'Equilibrium'
     },
-    'KneadingsDoNotEndError': {
+    'KneadingDoNotEndError': {
         'val': -10,
         'descr': 'Undercount'
     }

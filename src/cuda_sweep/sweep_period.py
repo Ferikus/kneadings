@@ -1,4 +1,5 @@
 import os
+
 # needs to appear before `from numba import cuda`
 os.environ["NUMBA_ENABLE_CUDASIM"] = "0"
 # set to "1" for more debugging, but slower performance
@@ -22,11 +23,15 @@ MAX_KNEADINGS_LENGTH = 20_000
 MAX_PERIOD_LENGTH = MAX_KNEADINGS_LENGTH // 2
 ALPHABET_SIZE = 4
 
+CHARSET_BITS = 4
+COMPLEXITY_BITS = 3
+
 # CannotProcessSequenceError = -1
-KneadingDoNotEndError = errors['KneadingsDoNotEndError']['val'] / 100.0
+KneadingDoNotEndError = errors['KneadingDoNotEndError']['val'] / 100.0
 InfinityError = errors['InfinityError']['val'] / 100.0
 InEquilibriumError = errors['InEquilibriumError']['val'] / 100.0
 NoInitFoundError = errors['NoInitFoundError']['val'] / 100.0
+
 
 @cuda.jit(device=True)
 def find_period_of_sequence(sequence, len_sequence):
@@ -47,20 +52,33 @@ def find_period_of_sequence(sequence, len_sequence):
 
 @cuda.jit(device=True)
 def find_complexity_of_sequence(sequence, len_sequence):
-    period_charset = cuda.local.array(ALPHABET_SIZE, dtype=np.int8)
+    charset = cuda.local.array(ALPHABET_SIZE, dtype=np.int8)
     complexity = 0
 
     for i in range(len_sequence):
         char_is_new = True
         for j in range(complexity):
-            if period_charset[j] == sequence[i]:
+            if charset[j] == sequence[i]:
                 char_is_new = False
                 break
         if char_is_new:
-            period_charset[complexity] = sequence[i]
+            charset[complexity] = sequence[i]
             complexity += 1
 
-    return complexity
+    # save the charset
+    bit_result = complexity  # complexity takes up 3 bit max (0 if error, 1, 2, 3, 4)
+    bit_result = bit_result << CHARSET_BITS
+    for i in range(complexity):
+        if charset[i] == 0:
+            bit_result = int(bit_result) | 0b0001
+        if charset[i] == 1:
+            bit_result = int(bit_result) | 0b0010
+        if charset[i] == 2:
+            bit_result = int(bit_result) | 0b0100
+        if charset[i] == 3:
+            bit_result = int(bit_result) | 0b1000
+
+    return bit_result  # takes up 7 bit max
 
 
 @cuda.jit(device=True)
@@ -85,19 +103,12 @@ def find_period_complexity_of_sequence(sequence, len_sequence):
     return complexity if period_found else 0
 
 
-# MAYBE i should return float numbers like 0.0 and float()
 @cuda.jit(device=True)
 def find_period_metrics_of_sequence(sequence, len_sequence):
     period = find_period_of_sequence(sequence, len_sequence)
-
-    # if the sequence is irregular, then period = 0, complexity = 0 -> packed = 0
-    # if period == 0:
-    #     return 0
-
-    complexity = find_complexity_of_sequence(sequence, len_sequence)
-
-    # packing complexity into bits 0-2 and period into bits 3+ (about 14 bits max for period of 10_000 length)
-    return (period << 3) | complexity
+    bit_result = find_complexity_of_sequence(sequence, len_sequence)
+    # bit_result contains (complexity << 3) | charset (7 bit total at max)
+    return (period << (COMPLEXITY_BITS + CHARSET_BITS)) | bit_result
 
 
 def make_integrator_rk4_for_sequence(event_condition, process_sequence):
@@ -121,11 +132,23 @@ def make_integrator_rk4_for_sequence(event_condition, process_sequence):
 
             for j in range(DIM_REDUCED):
                 if abs(y_curr[j]) > INFINITY:
-                    return InfinityError  # CannotProcessSequenceError
+                    sequence_len = kneading_index - kneadings_start
+                    if sequence_len <= 0:
+                        return InfinityError
+                    else:
+                        result = process_sequence(kneading_sequence, sequence_len)
+                        return result
 
             reduced_rhs(params, y_curr, rhs)
             if abs(rhs[0]) < 1e-8 and abs(rhs[1]) < 1e-8 and abs(rhs[2]) < 1e-8:
-                return InEquilibriumError  # CannotProcessSequenceError
+                # return InEquilibriumError
+                # instead, it's possible to process_sequence with sequence_len = kneading_index - kneadings_start + 1
+                sequence_len = kneading_index - kneadings_start
+                if sequence_len <= 0:
+                    return InEquilibriumError
+                else:
+                    result = process_sequence(kneading_sequence, sequence_len)
+                    return result
 
             if event_condition(params, y_prev, y_curr, misc):
                 # write the symbol into the sequence array
@@ -147,13 +170,19 @@ def make_integrator_rk4_for_sequence(event_condition, process_sequence):
             for k in range(DIM_REDUCED):
                 y_prev[k] = y_curr[k]
 
-        return KneadingDoNotEndError  # CannotProcessSequenceError
+        sequence_len = kneading_index - kneadings_start
+        if sequence_len <= 0:
+            return KneadingDoNotEndError
+        else:
+            result = process_sequence(kneading_sequence, sequence_len)
+            return result
 
     return integrator_rk4_for_sequence
 
 
 def make_sweep_period_threads(event_condition, process_sequence):
     integrator_rk4_for_sequence = make_integrator_rk4_for_sequence(event_condition, process_sequence)
+
     @cuda.jit
     def sweep_period_threads(
             period_set,
@@ -207,7 +236,8 @@ def make_sweep_period_threads(event_condition, process_sequence):
                     for i in range(MISC_DATA_BLOCK_LEN):
                         misc[i] = misc_set[idx * MISC_DATA_BLOCK_LEN + i]
 
-                period_set[idx] = integrator_rk4_for_sequence(init, params, dt, n, stride, kneadings_start, kneadings_end, misc)
+                period_set[idx] = integrator_rk4_for_sequence(init, params, dt, n, stride, kneadings_start,
+                                                              kneadings_end, misc)
 
     return sweep_period_threads
 
@@ -235,7 +265,8 @@ def make_sweep_for_sequence(event_condition, process_sequence):
     ):
         """Calls CUDA kernel and gets kneadings set back from GPU"""
         total_parameter_space_size = (left_n + right_n + 1) * (up_n + down_n + 1)
-        assert len(misc_set) == MISC_DATA_BLOCK_LEN or total_parameter_space_size == len(misc_set) / MISC_DATA_BLOCK_LEN, \
+        assert len(misc_set) == MISC_DATA_BLOCK_LEN or total_parameter_space_size == len(
+            misc_set) / MISC_DATA_BLOCK_LEN, \
             "Failed to unpack misc"
 
         result_set = np.zeros(total_parameter_space_size, dtype=np.float64)  # np.int8
@@ -291,7 +322,9 @@ def make_sweep_for_sequence(event_condition, process_sequence):
 
 def sweep_complexity(inits, nones, params_x, params_y, def_params, param_to_index, param_x_str, param_y_str,
                      up_n, down_n, left_n, right_n, dt, n, stride, kneadings_start, kneadings_end, misc_set):
-    # set up for integrator
+    # !!! IRRELEVANT AS IT IS NOW
+    # If used in the future again for some reason, needs to process the result (extract 3 MSBs out of 7)
+    # Better use sweep_period_metrics to get the same result
     event_condition = event_cross_plane
     process_sequence = find_complexity_of_sequence
     sweep_for_sequence = make_sweep_for_sequence(event_condition, process_sequence)
@@ -310,7 +343,6 @@ def sweep_periodicity(inits, nones, params_x, params_y, def_params, param_to_ind
 
 def sweep_period_complexity(inits, nones, params_x, params_y, def_params, param_to_index, param_x_str, param_y_str,
                             up_n, down_n, left_n, right_n, dt, n, stride, kneadings_start, kneadings_end, misc_set):
-    # set up for integrator
     event_condition = event_cross_plane
     process_sequence = find_period_complexity_of_sequence
     sweep_for_sequence = make_sweep_for_sequence(event_condition, process_sequence)
@@ -327,9 +359,44 @@ def sweep_period_metrics(inits, nones, params_x, params_y, def_params, param_to_
                               up_n, down_n, left_n, right_n, dt, n, stride, kneadings_start, kneadings_end, misc_set)
 
 
-def unpack_period_metrics(packed):
+def unpack_charset(packed):
+    # print(packed)
     packed_int = np.asarray(packed, dtype=np.int32)
-    regularity = np.where(packed > 0, packed_int & 0b0001, packed)
+    # pick 4 lSBs and form string array
+    # in the post function convert into supporting types (0: T1, 1: T2, 2: T0)
+    # shouldn't be zero if not an error (min sequence complexity is 1 and at least one of the charset bits is true)
+    charsets = []
+    for i, bit_result in enumerate(packed_int):
+        if packed[i] > 0:
+            charset = ''
+            for bit in range(4):
+                if bit_result & 2**bit > 0:
+                    charset += str(bit)
+            charsets.append(charset)
+        else:
+            charsets.append(packed[i])
+    return charsets
+
+
+def unpack_complexity(packed):
+    packed_int = np.asarray(packed, dtype=np.int32)
+    packed_int = packed_int >> CHARSET_BITS
+    # pick 3 least significant bits if packed > 0
+    # (otherwise complexity = 0, which shouldn't happen since the min sequence complexity is 1)
     complexity = np.where(packed > 0, packed_int & 0b0111, packed)
-    period = np.where(packed > 0, packed_int >> 3, packed)
-    return regularity, complexity, period
+    return complexity
+
+
+def unpack_period(packed):
+    packed_int = np.asarray(packed, dtype=np.int32)
+    # pick other bits if they are not zero (otherwise period = 0)
+    packed_int = packed_int >> (CHARSET_BITS + COMPLEXITY_BITS)
+    period = np.where(packed_int >= 0, packed_int, packed)
+    return period
+
+
+def unpack_regularity(packed):
+    period = unpack_period(packed)
+    # if there is a period, there is regularity and no otherwise
+    regularity = np.where(period > 0, 1, 0)
+    return regularity

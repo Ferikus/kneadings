@@ -1,6 +1,6 @@
 import matplotlib.pyplot as plt
 
-from src.plotting.plot_mode_map import plot_mode_map, set_random_color_map
+from src.plotting.plot_mode_map import plot_mode_map, set_contrast_color_map
 from src.system_analysis.thetrahedron import *
 
 

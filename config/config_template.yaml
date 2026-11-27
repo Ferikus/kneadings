@@ -5,8 +5,8 @@
 # these parameters first
 defaultSystem:
   w: 0.0
-  a: -2.911209192326542
-  b: -1.612684228842761
+  a: 0.0
+  b: 0.0
   r: 1.0
   param_to_index:
     w: 0
@@ -42,11 +42,35 @@ task:
 # next entry must have the same name as value for "task" key
 # stores parameters for performing task function, depends on what
 # task function needs
+# --- INIT TASKS ---
+# saddle-focus grid task
+# prepares a 2D grid for worker-type tasks
 sf_grid:
   start_eq: [0.0, 2.30956058, 4.75652024]
   inner_sf: [1.427257804280822, 3.2091500304528755, 4.414529919493724]
   input_data:
+# --- WORKER TASKS ---
+# kneading-based tasks
+# each task plots a 2D map that assigns color to a point on the map based on the kneading
+# - "kneadings": assigns a specific color to a point on the map based on the kneading invariant
+# - "regularity": assigns black or white color to a point on the map based on whether the kneading sequence is regular
+# - "complexity": assigns color to the point on a map based on kneading sequence complexity
+# - "periodicity": assigns color to the point on a map based on kneading sequence complexity IF the sequence is regular
 kneadings:
+  dt: 0.01
+  n:
+  stride: 1
+  kneadings_start:
+  kneadings_end:
+  input_data:
+regularity:
+  dt: 0.01
+  n:
+  stride: 1
+  kneadings_start:
+  kneadings_end:
+  input_data:
+complexity:
   dt: 0.01
   n:
   stride: 1
@@ -60,10 +84,13 @@ periodicity:
   kneadings_start:
   kneadings_end:
   input_data:
+# tasks for detecting the symmetry type of attractor
+# - "symmetry_detectives": uses special functions called symmetry detectives
 symmetry_detectives:
   dt: 0.01
   nStepsSkip:
   nStepsAttractor:
+  input_data:
 # route task
 # "mode": "attr" or "sepbif"
 # - "attr": analyzes attractors on the route
@@ -89,6 +116,17 @@ output:
 # some functions might use additional keyword-arguments
 # we can pass them through "misc" dictionary
 misc:
+  # auxilary info for kneadings
+  # - "color_map": "contrast", "segmented" or "binary_contrast" (contrast is set by default)
+  kneadings:
+    color_map: contrast
+  # auxilary info for symmetry_detectives
+  # - "mode": "time" or "space"
+  # - "logD01_threshold" and "logD02_threshold": thresholds for plotting
+  symmetry_detectives:
+    mode:
+    logD01_threshold:
+    logD02_threshold:
   plot_settings:
     default:
       lines.linewidth: 6

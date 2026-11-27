@@ -3,8 +3,7 @@ import math
 import itertools
 from numba import cuda
 
-from src.cuda_sweep.sweep_fbpo import (full_rhs, reduced_rhs,
-                                       bary_expansion, get_domain_num)
+from src.cuda_sweep.sweep_fbpo import full_rhs, bary_expansion, get_min_vector_index
 
 DIM = 4
 DIM_REDUCED = 3
@@ -26,13 +25,6 @@ CODE_T0_SYMMETRY = 3.0
 N_ALL_PERMUTATIONS = 24
 N_CIR_PERMUTATIONS = 4
 
-DATA_TO_COLOR = {
-    NO_INIT_FOUND_ERROR: 'white',
-    IN_EQUILIBRIUM_ERROR: 'lightgray',
-    CODE_T1_SYMMETRY: 'red',
-    CODE_T2_SYMMETRY: 'yellow',
-    CODE_T0_SYMMETRY: 'green'
-}
 
 @cuda.jit(device=True)
 def stepper_rk4_full(params, y_curr, dt):
@@ -301,9 +293,9 @@ def symmetry_type_compute_time_integrator(initFullSys, params, dt, nStepsSkip, n
 
 
 @cuda.jit(device=True)
-def get_middle_pt(domain_index, discr_coeffs, n_levels, middle_pt):
+def get_middle_pt(min_vector_index, discr_coeffs, n_levels, middle_pt):
     """Calculates middle point of a cell in the grid for a point
-    by its domain index, discrete coefficients and the number of levels in the histogram"""
+    by its minimal vector index, discrete coefficients and the number of levels in the histogram"""
     quant_mid_pt_coeffs = cuda.local.array(3, dtype=np.float64)
 
     pt_w = (0.5*np.pi, np.pi, 1.5*np.pi)
@@ -319,20 +311,20 @@ def get_middle_pt(domain_index, discr_coeffs, n_levels, middle_pt):
         quant_mid_pt_coeffs[i] = (discr_coeffs[i] + 0.5) / parts_count
 
     for i in range(3):
-        middle_pt[i] = (pt_w[i] + quant_mid_pt_coeffs[i] * ws[domain_index % 4][i]
-                        + quant_mid_pt_coeffs[i] * ws[(domain_index + 1) % 4][i]
-                        + quant_mid_pt_coeffs[i] * ws[(domain_index + 2) % 4][i])
+        middle_pt[i] = (pt_w[i] + quant_mid_pt_coeffs[i] * ws[(min_vector_index + 1) % 4][i]
+                        + quant_mid_pt_coeffs[i] * ws[(min_vector_index + 2) % 4][i]
+                        + quant_mid_pt_coeffs[i] * ws[(min_vector_index + 3) % 4][i])
 
 
 @cuda.jit(device=True)
-def get_grid_index(domain_index, bary_coords, n_levels, discr_coeffs):
+def get_grid_index(min_vector_index, bary_coords, n_levels, discr_coeffs):
     """Calculates discrete coefficients for barycentric decomposition
     which correspond to the point's grid index in the histogram"""
     coeffs = cuda.local.array(3, dtype=np.float64)
 
-    # NO offset since it is already accounted for in get_domain_index
-    for i in range(3):
-        coeffs[i] = bary_coords[(domain_index + i) % 4] - bary_coords[domain_index]
+    for i in range(1, 4):
+        coeffs[i] = bary_coords[(min_vector_index + i) % 4] - bary_coords[min_vector_index]
+    assert coeffs[0] >= 0 and coeffs[1] >= 0 and coeffs[2] >= 0, "Grid index is negative"
 
     parts_count = 2.0 ** n_levels
     for i in range(3):
@@ -399,11 +391,11 @@ def symmetry_type_compute_space_integrator(initFullSys, params, dt, nStepsSkip, 
 
             # с помощью getGridIndex мы из curState получаем discrCoeffs
             bary_expansion(permutedCurState, baryCoords)
-            domainIndex = get_domain_num(baryCoords)
-            get_grid_index(domainIndex, baryCoords, N_LEVELS, discrCoeffs)
+            minVectorIndex = get_min_vector_index(baryCoords)
+            get_grid_index(minVectorIndex, baryCoords, N_LEVELS, discrCoeffs)
 
-            # с помощью get_middle_pt по domainIndex и discrCoeffs получаем серединку ячейки
-            get_middle_pt(domainIndex, discrCoeffs, N_LEVELS, middlePt)
+            # с помощью get_middle_pt по minVectorIndex и discrCoeffs получаем серединку ячейки
+            get_middle_pt(minVectorIndex, discrCoeffs, N_LEVELS, middlePt)
 
             # вычисляем значение детектива в средней точке ячейки c нужной перестановкой
             # и добавляем в интегральную сумму

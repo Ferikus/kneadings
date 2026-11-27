@@ -81,13 +81,13 @@ def set_poincare_section_coeffs(domain_num, inner_sf):
     pt1 = np.array([0.5 * np.pi, 1.0 * np.pi, 1.5 * np.pi])  # pt_w
 
     if domain_num == 0:
-        pt2 = np.array([1.0 * np.pi, 2.0 * np.pi, 2.0 * np.pi])
-    elif domain_num == 1:
-        pt2 = np.array([1.0 * np.pi, 1.0 * np.pi, 1.0 * np.pi])
-    elif domain_num == 2:
         pt2 = np.array([0.0, 0.0, 1.0 * np.pi])
-    elif domain_num == 3:
+    elif domain_num == 1:
         pt2 = np.array([0.0, 1.0 * np.pi, 2.0 * np.pi])
+    elif domain_num == 2:
+        pt2 = np.array([1.0 * np.pi, 2.0 * np.pi, 2.0 * np.pi])
+    elif domain_num == 3:
+        pt2 = np.array([1.0 * np.pi, 1.0 * np.pi, 1.0 * np.pi])
 
     inner_sf_temp = inner_sf.copy()
     for _ in range(domain_num):
@@ -95,7 +95,7 @@ def set_poincare_section_coeffs(domain_num, inner_sf):
 
     coeffs = get_plane_coeffs(pt1, pt2, inner_sf_temp)
 
-    if domain_num == 0 or domain_num == 2:
+    if domain_num % 2 == 0:
         coeffs = -coeffs
     return coeffs
 

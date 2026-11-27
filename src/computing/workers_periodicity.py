@@ -5,9 +5,9 @@ import matplotlib.patches as mpatches
 import io
 
 from src.computing.engines import save_data
-from src.cuda_sweep.sweep_period import sweep_period_metrics, unpack_period_metrics
+from src.cuda_sweep.sweep_period import sweep_period_metrics, unpack_period
 from src.routing.route_exploring import get_grid_points_along_line
-from src.plotting.plot_mode_map import plot_periodicity_data, plot_regularity_data
+from src.plotting.plot_mode_map import plot_periodicity_data
 
 ### to connect with workers file
 from lib.computation_template.workers_utils import register, makeFinalOutname
@@ -268,7 +268,7 @@ def post_periodicity(config, initResult, workerResult, grid, startTime):
     inner_sf_set = initResult['inner_sf_set']
 
     packed_set = workerResult['task_core_data']
-    _, _, period_set = unpack_period_metrics(packed_set)
+    period_set = unpack_period(packed_set)
 
     idxs_x = []
     idxs_y = []
@@ -279,7 +279,7 @@ def post_periodicity(config, initResult, workerResult, grid, startTime):
 
     periods_data = [idxs_x, idxs_y, params_x, params_y, period_set]
 
-    fig = plot_periodicity_data(
+    fig, ax = plot_periodicity_data(
         periods_data, param_x_caption, param_y_caption, plot_settings
     )
     plt.title(f"(${param_x_caption}$, ${param_y_caption}$)-parameter period length map\n"
@@ -297,8 +297,6 @@ def post_periodicity(config, initResult, workerResult, grid, startTime):
               f"period {period_desc}")
 
     fig.canvas.mpl_connect('button_press_event', onclick)
-    plt.tight_layout()
-    plt.show()
 
     # saving
     with io.BytesIO() as buff:
@@ -334,7 +332,6 @@ def post_periodicity(config, initResult, workerResult, grid, startTime):
     img_extension = config['output']['imageExtension']
     plot_outname = makeFinalOutname(config, initResult, img_extension, startTime)
     fig.savefig(plot_outname, bbox_inches='tight')
-    plt.close(fig)
     print("Periodicity map successfully saved")
 
     hdf5_data = [idxs_x, idxs_y, params_x, params_y, packed_set]
@@ -342,3 +339,6 @@ def post_periodicity(config, initResult, workerResult, grid, startTime):
     save_data(hdf5_outname, hdf5_data, txt_records, mode_map_data, inits, nones,
               inner_sf_set, config)
     print("Dataset successfully saved")
+
+    plt.show()
+    plt.close(fig)

@@ -8,6 +8,8 @@ import math
 import numpy as np
 from numba import cuda
 
+from src.cuda_sweep.errors import errors
+
 PARAM_TO_INDEX = {
     'w': 0,
     'a': 1,
@@ -24,10 +26,10 @@ THREADS_PER_BLOCK = 512
 
 INFINITY = 10
 
-KneadingDoNotEndError = -0.1
-InfinityError = -0.85
-InEquilibriumError = -0.20
-NoInitFoundError = -1.0
+KneadingDoNotEndError = errors['KneadingDoNotEndError']['val'] / 100.0
+InfinityError = errors['InfinityError']['val'] / 100.0
+InEquilibriumError = errors['InEquilibriumError']['val'] / 100.0
+NoInitFoundError = errors['NoInitFoundError']['val'] / 100.0
 
 
 ##### System #####
@@ -182,10 +184,10 @@ def bary_expansion(pt, bary_coords):
     vec_wc = (1.5*np.pi, 1.0*np.pi, 0.5*np.pi)
 
     for i in range(3):
-        mat_bary[4 * i] = vec_wa[i]
-        mat_bary[4 * i + 1] = vec_wb[i]
-        mat_bary[4 * i + 2] = vec_wc[i]
-        mat_bary[4 * i + 3] = vec_wo[i]
+        mat_bary[4 * i] = vec_wo[i]
+        mat_bary[4 * i + 1] = vec_wa[i]
+        mat_bary[4 * i + 2] = vec_wb[i]
+        mat_bary[4 * i + 3] = vec_wc[i]
 
         rhs[i] = pt[i] - pt_w[i]
 
@@ -212,19 +214,26 @@ def bary_expansion(pt, bary_coords):
 
 
 @cuda.jit(device=True)
-def get_domain_num(bary_expansion):
+def get_min_vector_index(bary_expansion):
+    """Returns index that corresponds to the minimal vector of the barycentric expansion
+    and the 3 vectors that form a basis of the subtetrahedron that the point is in"""
     min_coord = bary_expansion[0]
     i = 0
-    domain_num = i
-
+    min_vector_index = i
     while i < 4:
         if bary_expansion[i] < min_coord:
             min_coord = bary_expansion[i]
-            domain_num = i
+            min_vector_index = i
         i += 1
+    return min_vector_index
 
+
+@cuda.jit(device=True)
+def get_domain_num(bary_expansion):
+    """Returns the number of domain for a barycentric expansion of a point"""
+    min_vector_index = get_min_vector_index(bary_expansion)
     # consider the offset (+ 1) to appoint number zero to the starting thetrahedron
-    domain_num = (domain_num + 1) % 4
+    domain_num = (min_vector_index + 1) % 4
     return domain_num
 
 
@@ -258,26 +267,26 @@ def get_plane_coeffs(pt1, pt2, pt3, coeffs):
 
 @cuda.jit(device=True)
 def set_default_poincare_section_coeffs(domain_num, coeffs):
-    if domain_num == 0:
-        coeffs[0] = 1.04187071692464
-        coeffs[1] = -0.242406134831432
-        coeffs[2] = -0.557058447261778
-        coeffs[3] = 1.75005072553774
-    elif domain_num == 1:
-        coeffs[0] = -0.242406134831432
-        coeffs[1] = -0.557058447261777
-        coeffs[2] = -0.242406134831432
-        coeffs[3] = 3.27313339028078
-    elif domain_num == 2:
-        coeffs[0] = -0.557058447261779
-        coeffs[1] = -0.242406134831431
-        coeffs[2] = 1.04187071692464
-        coeffs[3] = -3.27313339028078
-    elif domain_num == 3:
+    if domain_num == 1:
         coeffs[0] = -0.242406134831431
         coeffs[1] = 1.04187071692464
         coeffs[2] = -0.242406134831431
         coeffs[3] = -1.75005072553774
+    elif domain_num == 2:
+        coeffs[0] = 1.04187071692464
+        coeffs[1] = -0.242406134831432
+        coeffs[2] = -0.557058447261778
+        coeffs[3] = 1.75005072553774
+    elif domain_num == 3:
+        coeffs[0] = -0.242406134831432
+        coeffs[1] = -0.557058447261777
+        coeffs[2] = -0.242406134831432
+        coeffs[3] = 3.27313339028078
+    elif domain_num == 0:
+        coeffs[0] = -0.557058447261779
+        coeffs[1] = -0.242406134831431
+        coeffs[2] = 1.04187071692464
+        coeffs[3] = -3.27313339028078
 
 
 @cuda.jit(device=True)
@@ -288,23 +297,25 @@ def set_inner_sf_poincare_section_coeffs(domain_num, inner_sf, coeffs):
 
     pt1[0] = 0.5*np.pi; pt1[1] = 1.0*np.pi; pt1[2] = 1.5*np.pi
 
-    if domain_num == 0:
-        pt2[0] = 1.0*np.pi; pt2[1] = 2.0*np.pi; pt2[2] = 2.0*np.pi
-    elif domain_num == 1:
-        pt2[0] = 1.0*np.pi; pt2[1] = 1.0*np.pi; pt2[2] = 1.0*np.pi
-    elif domain_num == 2:
-        pt2[0] = 0.0; pt2[1] = 0.0; pt2[2] = 1.0*np.pi
-    elif domain_num == 3:
+    if domain_num == 1:
         pt2[0] = 0.0; pt2[1] = 1.0*np.pi; pt2[2] = 2.0*np.pi
+    elif domain_num == 2:
+        pt2[0] = 1.0*np.pi; pt2[1] = 2.0*np.pi; pt2[2] = 2.0*np.pi
+    elif domain_num == 3:
+        pt2[0] = 1.0*np.pi; pt2[1] = 1.0*np.pi; pt2[2] = 1.0*np.pi
+    elif domain_num == 0:
+        pt2[0] = 0.0; pt2[1] = 0.0; pt2[2] = 1.0*np.pi
 
     for i in range(3):
         inner_sf_temp[i] = inner_sf[i]
-    for i in range(domain_num):  # inner_sf должен находиться в 0 подтетраэдре!
+    for i in range(domain_num):
+        # для выполнения этого кода данный на вход inner_sf должен находиться в 0 подтетраэдре!
+        # учтено в init_kneadings_fbpo
         t(inner_sf_temp, inner_sf_temp)
 
     get_plane_coeffs(pt1, pt2, inner_sf_temp, coeffs)
 
-    if domain_num == 0 or domain_num == 2:
+    if domain_num % 2 == 0:
         for i in range(4):
             coeffs[i] = -coeffs[i]
 

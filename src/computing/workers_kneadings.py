@@ -14,7 +14,8 @@ from src.system_analysis.get_inits import (continue_equilibrium, get_eq_type_gri
                                            generate_parameters, prepare_inner_sf_set)
 from src.cuda_sweep.sweep_fbpo import sweep
 from src.system_analysis.convert import convert_heavy_tail_to_sequence
-from src.plotting.plot_mode_map import plot_mode_map, set_random_color_map
+from src.system_analysis.taskutils import map_to_domain
+from src.plotting.plot_mode_map import plot_mode_map, set_binary_contrast_color_map, set_contrast_color_map, set_segmented_color_map
 from src.routing.route_exploring import get_grid_points_along_line
 
 ### to connect with workers file
@@ -63,7 +64,7 @@ def init_kneadings_fbpo(config, timeStamp):
     else:
         start_sys = so.FourBiharmonicPhaseOscillators(w, a, b, r)
         reduced_rhs = start_sys.getReducedSystem
-        reduced_jac = start_sys.getReducedSystemJac
+        reduced_jac = start_sys.getReducedSystemJac  # стоит подавать с-ф с грани
         get_params = start_sys.getParams
         set_params = start_sys.setParams
 
@@ -71,7 +72,9 @@ def init_kneadings_fbpo(config, timeStamp):
             start = time.time()
 
             start_eq = correct_equilibrium_coords(reduced_rhs, reduced_jac, start_eq)
+            start_eq = map_to_domain(start_eq, 0)
             inner_sf = correct_equilibrium_coords(reduced_rhs, reduced_jac, inner_sf_guess)
+            inner_sf = map_to_domain(inner_sf, 0)
 
             start_eq_obj = sf.getEquilibriumInfo(start_eq, reduced_jac)
             dt = config[config['task']]['dt']
@@ -137,6 +140,18 @@ def post_kneadings_fbpo(config, initResult, workerResult, grid, startTime):
     kneadings_len = kneadings_end - kneadings_start + 1
 
     plot_settings = config['misc']['plot_settings']['default']
+    color_map = config['misc'].get('kneadings')
+    if color_map is not None:
+        color_map = color_map.get('color_map')
+    if color_map == 'contrast':
+        set_chosen_color_map = set_contrast_color_map
+    elif color_map == 'segmented':
+        set_chosen_color_map = set_segmented_color_map
+    elif color_map == 'binary_contrast':
+        set_chosen_color_map = set_binary_contrast_color_map
+    elif color_map is None:
+        set_chosen_color_map = set_contrast_color_map
+
 
     inits = initResult['inits']
     nones = initResult['nones']
@@ -160,12 +175,8 @@ def post_kneadings_fbpo(config, initResult, workerResult, grid, startTime):
                       kneadings_weighted_sum_set]
 
     def set_color_map():
-        return set_random_color_map(4, kneadings_len)
-    # if kneadings_len < 20:
-    #     return set_random_color_map(4, kneadings_len)
-    # else:
-    #     return get_continuous_cmap()
-    fig = plot_mode_map(kneadings_data, set_color_map, param_x_caption, param_y_caption, plot_settings)
+        return set_chosen_color_map(4, kneadings_len)
+    fig, ax = plot_mode_map(kneadings_data, set_color_map, param_x_caption, param_y_caption, plot_settings)
     plt.title(f"(${param_x_caption}$, ${param_y_caption}$)-parameter sweep "
               f"of [{kneadings_start + 1}-{kneadings_end + 1}] length")
 
@@ -178,10 +189,9 @@ def post_kneadings_fbpo(config, initResult, workerResult, grid, startTime):
         pt_kneading_symbolic = convert_heavy_tail_to_sequence(pt_kneading_weighted, 4, kneadings_len)
 
         print(f"Clicked at node {pt_idx} with parameters {param_x_name}={pt_coords[0]:.15f}, {param_y_name}={pt_coords[1]:.15f}, "
-              f"kneading {pt_kneading_symbolic}")
+              f"kneading {pt_kneading_symbolic} (Raw: {pt_kneading_weighted})")
 
     fig.canvas.mpl_connect('button_press_event', onclick)
-    plt.show()
 
     with io.BytesIO() as buff:
         fig.savefig(buff, format='raw')
@@ -211,7 +221,6 @@ def post_kneadings_fbpo(config, initResult, workerResult, grid, startTime):
     img_extension = config['output']['imageExtension']
     plot_outname = makeFinalOutname(config, initResult, img_extension, startTime)
     fig.savefig(plot_outname, bbox_inches='tight')
-    plt.close(fig)
     print("Mode map successfully saved")
 
     # пример восстановления картинки из hdf файла
@@ -225,3 +234,6 @@ def post_kneadings_fbpo(config, initResult, workerResult, grid, startTime):
     hdf5_outname = makeFinalOutname(config, initResult, "hdf5", startTime)
     save_data(hdf5_outname, kneadings_data, kneadings_records, mode_map_data, inits, nones, inner_sf_set, config)
     print("Dataset successfully saved")
+
+    plt.show()
+    plt.close(fig)

@@ -5,7 +5,7 @@ import io
 
 from src.computing.engines import get_config_data, check_config_correspondence, save_data
 from src.symmetry.detectives import (symmetry_type_compute_time_integrator, symmetry_type_compute_space_integrator,
-                                      make_sweep_detective, make_sweep_detective_threads, makeRuleOne)
+                                     make_sweep_detective, make_sweep_detective_threads, makeRuleOne)
 from src.plotting.plot_mode_map import plot_detectives_data
 
 ### to connect with workers file
@@ -125,7 +125,7 @@ def post_symmetry_detectives(config, initResult, workerResult, grid, startTime):
     # fig = plot_detectives_data(detectives_data, makeRuleOne(-2.0, -1.5), param_x_caption, param_y_caption, plot_settings)
     # fig = plot_detectives_data(detectives_data, makeRuleOne(-1.06, -1.08), param_x_caption, param_y_caption, plot_settings)
     # fig = plot_detectives_data(detectives_data, makeRuleOne(-1.25, -1.9), param_x_caption, param_y_caption, plot_settings)
-    fig = plot_detectives_data(detectives_data, makeRuleOne(logD01_threshold, logD02_threshold), param_x_caption, param_y_caption, plot_settings)
+    fig, ax = plot_detectives_data(detectives_data, makeRuleOne(logD01_threshold, logD02_threshold), param_x_caption, param_y_caption, plot_settings)
     plt.title(f"(${param_x_caption}$, ${param_y_caption}$)-parameter symmetry type map")
     plt.tight_layout()
     plt.show()

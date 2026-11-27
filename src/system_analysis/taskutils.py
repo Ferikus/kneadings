@@ -38,47 +38,34 @@ def bary_expansion_np(globalPtCoords):
     ptB = np.array([0, 2*np.pi, 2*np.pi])
     ptC = np.array([2*np.pi, 2*np.pi, 2*np.pi])
     ptW = 0.25 * ((ptA-ptO) + (ptB - ptO) + (ptC - ptO))
+    vecWO = ptO - ptW
     vecWA = ptA - ptW
     vecWB = ptB - ptW
     vecWC = ptC - ptW
-    vecWO = ptO - ptW
-    matBary = np.vstack((np.column_stack((vecWA, vecWB, vecWC, vecWO)), [1., 1, 1, 1]))
+    matBary = np.vstack((np.column_stack((vecWO, vecWA, vecWB, vecWC)), [1., 1, 1, 1]))
+    # print(globalPtCoords, ptW)
+    # print(globalPtCoords-ptW)
+    # print(np.asarray(globalPtCoords)-ptW)
     baryCoords = np.linalg.solve(matBary, np.hstack((globalPtCoords - ptW, 1)))
     return baryCoords
 
 
 def bary_expansion(pt):
-    pt_o = [0.] * 3
-    pt_a = [0.] * 3
-    pt_b = [0.] * 3
-    pt_c = [0.] * 3
-    pt_w = [0.] * 3
-    vec_wa = [0.] * 3
-    vec_wb = [0.] * 3
-    vec_wc = [0.] * 3
-    vec_wo = [0.] * 3
     mat_bary = [0.] * 16
     rhs = [0.] * 4
 
-    pt_o[0] = 0.0; pt_o[1] = 0.0; pt_o[2] = 0.0
-    pt_a[0] = 0.0; pt_a[1] = 0.0; pt_a[2] = 2 * np.pi
-    pt_b[0] = 0.0; pt_b[1] = 2 * np.pi; pt_b[2] = 2 * np.pi
-    pt_c[0] = 2 * np.pi; pt_c[1] = 2 * np.pi; pt_c[2] = 2 * np.pi
+    pt_w = (0.5 * np.pi, np.pi, 1.5 * np.pi)
 
-    pt_w[0] = 0.25 * (pt_a[0] + pt_b[0] + pt_c[0] - 3 * pt_o[0])
-    pt_w[1] = 0.25 * (pt_a[1] + pt_b[1] + pt_c[1] - 3 * pt_o[1])
-    pt_w[2] = 0.25 * (pt_a[2] + pt_b[2] + pt_c[2] - 3 * pt_o[2])
+    vec_wo = (-0.5 * np.pi, -1.0 * np.pi, -1.5 * np.pi)
+    vec_wa = (-0.5 * np.pi, -1.0 * np.pi, 0.5 * np.pi)
+    vec_wb = (-0.5 * np.pi, 1.0 * np.pi, 0.5 * np.pi)
+    vec_wc = (1.5 * np.pi, 1.0 * np.pi, 0.5 * np.pi)
 
     for i in range(3):
-        vec_wa[i] = pt_a[i] - pt_w[i]
-        vec_wb[i] = pt_b[i] - pt_w[i]
-        vec_wc[i] = pt_c[i] - pt_w[i]
-        vec_wo[i] = pt_o[i] - pt_w[i]
-
-        mat_bary[4 * i] = vec_wa[i]
-        mat_bary[4 * i + 1] = vec_wb[i]
-        mat_bary[4 * i + 2] = vec_wc[i]
-        mat_bary[4 * i + 3] = vec_wo[i]
+        mat_bary[4 * i] = vec_wo[i]
+        mat_bary[4 * i + 1] = vec_wa[i]
+        mat_bary[4 * i + 2] = vec_wb[i]
+        mat_bary[4 * i + 3] = vec_wc[i]
 
         rhs[i] = pt[i] - pt_w[i]
 
@@ -107,7 +94,7 @@ def bary_expansion(pt):
 
 def get_domain_np(pt):
     bary_expansion = bary_expansion_np(pt)
-    return np.argmin(bary_expansion)
+    return (np.argmin(bary_expansion) + 1) % 4
 
 
 def get_domain_num(bary_expansion):
@@ -119,6 +106,7 @@ def get_domain_num(bary_expansion):
             min_coord = bary_expansion[i]
             domain_num = i
         i += 1
+    domain_num = (domain_num + 1) % 4
     return domain_num
 
 
@@ -136,6 +124,15 @@ def avg_face_distance(globalPt):
 def t(pt):
     x, y, z = pt
     return [y-x, z-x, 2*np.pi - x]
+
+
+def map_to_domain(pt, exp_domain_num):
+    assert 0 <= exp_domain_num < 4, f"Expected domain in range 0, 1, 2, 3, passed {exp_domain_num}"
+    bary_coords = bary_expansion(pt)
+    cur_domain_num = get_domain_num(bary_coords)
+    for i in range((exp_domain_num - cur_domain_num) % 4):
+        pt = t(pt)
+    return pt
 
 
 def eucl_sq(pt):

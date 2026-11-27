@@ -5,9 +5,9 @@ import matplotlib.patches as mpatches
 import io
 
 from src.computing.engines import save_data
-from src.cuda_sweep.sweep_period import sweep_period_metrics, unpack_period_metrics
+from src.cuda_sweep.sweep_period import sweep_period_metrics, unpack_complexity, unpack_charset
 from src.routing.route_exploring import get_grid_points_along_line
-from src.plotting.plot_mode_map import plot_complexity_data
+from src.plotting.plot_mode_map import plot_complexity_data, plot_charset_data
 
 ### to connect with workers file
 from lib.computation_template.workers_utils import register, makeFinalOutname
@@ -41,7 +41,13 @@ def post_complexity(config, initResult, workerResult, grid, startTime):
     inner_sf_set = initResult['inner_sf_set']
 
     packed_set = workerResult['task_core_data']
-    _, complexity_set, _ = unpack_period_metrics(packed_set)
+    complexity_set = unpack_complexity(packed_set)
+    charsets = unpack_charset(packed_set)
+
+    # for i in range(len(charsets)):
+    #     if charsets[i] == -0.8:
+    #         packed_set[i] = -1.0
+    #         charsets[i] = -1.0
 
     idxs_x = []
     idxs_y = []
@@ -52,11 +58,12 @@ def post_complexity(config, initResult, workerResult, grid, startTime):
 
     complexity_data = [idxs_x, idxs_y, params_x, params_y, complexity_set]
 
-    fig = plot_complexity_data(
+    # complexity plot
+    fig_complexity, ax_complexity = plot_complexity_data(
         complexity_data, param_x_caption, param_y_caption, plot_settings
     )
-    plt.title(f"(${param_x_caption}$, ${param_y_caption}$)-parameter kneadings complexity map\n"
-              f"for [{kneadings_start + 1}-{kneadings_end + 1}] kneadings length")
+    ax_complexity.set_title(f"(${param_x_caption}$, ${param_y_caption}$)-parameter kneadings complexity map\n"
+                            f"for [{kneadings_start + 1}-{kneadings_end + 1}] kneadings length")
 
     def onclick(event):
         xdata = event.xdata
@@ -68,17 +75,24 @@ def post_complexity(config, initResult, workerResult, grid, startTime):
         print(f"Clicked at node {pt_idx} with parameters {param_x_name}={pt_coords[0]:.15f}, {param_y_name}={pt_coords[1]:.15f}, "
               f"complexity {complexity}")
 
-    fig.canvas.mpl_connect('button_press_event', onclick)
-    plt.tight_layout()
-    plt.show()
+    fig_complexity.canvas.mpl_connect('button_press_event', onclick)
+
+    # charset plot
+    charset_data = [idxs_x, idxs_y, params_x, params_y, charsets]
+    fig_charset, ax_charset = plot_charset_data(
+        charset_data, param_x_caption, param_y_caption, plot_settings
+    )
+    ax_charset.set_title(f"(${param_x_caption}$, ${param_y_caption}$)-parameter symmetry referring map\n"
+                         f"for [{kneadings_start + 1}-{kneadings_end + 1}] kneadings length")
+    # fig_charset.tight_layout()
 
     # saving
     with io.BytesIO() as buff:
-        fig.savefig(buff, format='raw')
+        fig_complexity.savefig(buff, format='raw')
         buff.seek(0)
         mode_map_data = np.frombuffer(buff.getvalue(), dtype=np.uint8)
     save_dpi = plot_settings['savefig.dpi']
-    w_inch, h_inch = fig.get_size_inches()
+    w_inch, h_inch = fig_complexity.get_size_inches()
     w = int(w_inch * save_dpi)
     h = int(h_inch * save_dpi)
     mode_map_data = mode_map_data.reshape((h, w, -1))
@@ -86,17 +100,18 @@ def post_complexity(config, initResult, workerResult, grid, startTime):
     txt_records = ""
     for idx in range((left_n + right_n + 1) * (up_n + down_n + 1)):
         complexity = complexity_set[idx]
+        charset = charsets[idx]
 
         if complexity < 0:  # CannotGetPeriodError
             regime_label = f"ERROR (code={complexity})"
         elif complexity > 0:
-            regime_label = f"REGULAR (period={complexity})"
+            regime_label = f"REGULAR (complexity={complexity}, charset={charset})"
         else:
             regime_label = f"Complexity equals zero! Why?"
 
         txt_records += (f"{param_x_name}: {params_x[idx]:.15f}, "
-                              f"{param_y_name}: {params_y[idx]:.15f} => "
-                              f"{regime_label}\n")
+                        f"{param_y_name}: {params_y[idx]:.15f} => "
+                        f"{regime_label}\n")
 
     txt_outname = makeFinalOutname(config, initResult, "txt", startTime)
     with open(txt_outname, 'w', encoding="utf-8") as txt_output:
@@ -105,12 +120,16 @@ def post_complexity(config, initResult, workerResult, grid, startTime):
 
     img_extension = config['output']['imageExtension']
     plot_outname = makeFinalOutname(config, initResult, img_extension, startTime)
-    fig.savefig(plot_outname, bbox_inches='tight')
-    plt.close(fig)
-    print("Complexity map successfully saved")
+    fig_complexity.savefig(plot_outname.replace(".", f"_01."), bbox_inches='tight', dpi=save_dpi)
+    fig_charset.savefig(plot_outname.replace(".", f"_02."), bbox_inches='tight', dpi=save_dpi)
+    print("Complexity and symmetry referring (charset) maps successfully saved")
 
     hdf5_data = [idxs_x, idxs_y, params_x, params_y, packed_set]
     hdf5_outname = makeFinalOutname(config, initResult, "hdf5", startTime)
     save_data(hdf5_outname, hdf5_data, txt_records, mode_map_data, inits, nones,
               inner_sf_set, config)
     print("Dataset successfully saved")
+
+    plt.show()
+    plt.close(fig_complexity)
+    plt.close(fig_charset)
