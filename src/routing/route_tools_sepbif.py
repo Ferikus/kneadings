@@ -80,7 +80,7 @@ def plot_target_attractors_sepbif(config, views, saving_directory, target_pts, c
         draw_saddle_wrapper = partial(plot_saddle_at_sepbif, params1=params1, params2=params2,
                                       threshold=0.25, n=30000, dt=0.01)
 
-        print(f"Generating phase portrait for point {i}:\n"
+        print(f"Generating phase portrait for point {i + 1}:\n"
               f"from ({end_pt_param_x:.13f}, {end_pt_param_y:.13f}) to ({start_pt_param_x:.13f}, {start_pt_param_y:.13f}),\n"
               f"from {end_pt_val_converted} to {start_pt_val_converted}")
         plot_attractors_plt(
@@ -89,6 +89,6 @@ def plot_target_attractors_sepbif(config, views, saving_directory, target_pts, c
             plot_placeholder=draw_saddle_wrapper,
             start_pt=0,
             directory=saving_directory,
-            point_name=f"sepbif_{i}_from_{end_pt_val_converted}_to_{start_pt_val_converted}",
+            point_name=f"sepbif_{i + 1:03d}_from_{end_pt_val_converted}_to_{start_pt_val_converted}",
             img_ext=img_ext
         )

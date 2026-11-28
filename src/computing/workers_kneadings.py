@@ -15,7 +15,7 @@ from src.system_analysis.get_inits import (continue_equilibrium, get_eq_type_gri
 from src.cuda_sweep.sweep_fbpo import sweep
 from src.system_analysis.convert import convert_heavy_tail_to_sequence
 from src.system_analysis.taskutils import map_to_domain
-from src.plotting.plot_mode_map import plot_mode_map, set_binary_contrast_color_map, set_contrast_color_map, set_segmented_color_map
+from src.plotting.plot_mode_map import plot_mode_map, kneadings_color_maps
 from src.routing.route_exploring import get_grid_points_along_line
 
 ### to connect with workers file
@@ -140,18 +140,9 @@ def post_kneadings_fbpo(config, initResult, workerResult, grid, startTime):
     kneadings_len = kneadings_end - kneadings_start + 1
 
     plot_settings = config['misc']['plot_settings']['default']
-    color_map = config['misc'].get('kneadings')
-    if color_map is not None:
-        color_map = color_map.get('color_map')
-    if color_map == 'contrast':
-        set_chosen_color_map = set_contrast_color_map
-    elif color_map == 'segmented':
-        set_chosen_color_map = set_segmented_color_map
-    elif color_map == 'binary_contrast':
-        set_chosen_color_map = set_binary_contrast_color_map
-    elif color_map is None:
-        set_chosen_color_map = set_contrast_color_map
-
+    kneadings_misc_dict = config['misc'].get('kneadings')
+    color_map = kneadings_misc_dict.get('color_map') if (kneadings_misc_dict is not None) else None
+    set_chosen_color_map = kneadings_color_maps[color_map]
 
     inits = initResult['inits']
     nones = initResult['nones']

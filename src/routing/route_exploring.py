@@ -1,6 +1,6 @@
 import matplotlib.pyplot as plt
 
-from src.plotting.plot_mode_map import plot_mode_map, set_contrast_color_map
+from src.plotting.plot_mode_map import plot_mode_map, kneadings_color_maps
 from src.system_analysis.thetrahedron import *
 
 
@@ -59,11 +59,16 @@ def slice_mode_map(config, kneadings_data, rep_pts_coords, pt1, pt2, save_dir):
     plot_settings = config['misc']['plot_settings']['2d']
     plt.rcParams.update(plot_settings)
     scatter_s = plot_settings['lines.markersize']
-    scatter_linewidth = plot_settings['lines.linewidth']
+    scatter_linewidth = plot_settings['lines.linewidth'] / 3.0
+
+    kneadings_misc_dict = config['misc'].get('kneadings')
+    color_map = kneadings_misc_dict.get('color_map') if (kneadings_misc_dict is not None) else None
+    set_chosen_color_map = kneadings_color_maps[color_map]
 
     def set_color_map():
-        return set_random_color_map(4, kneadings_len)
-    fig = plot_mode_map(kneadings_data, set_color_map, param_x_caption, param_y_caption, plot_settings)
+        return set_chosen_color_map(4, kneadings_len)
+
+    fig, _ = plot_mode_map(kneadings_data, set_color_map, param_x_caption, param_y_caption, plot_settings)
 
     # отрисовка среза
     plt.plot([pt1[0], pt2[0]], [pt1[1], pt2[1]], solid_capstyle='round', c='black')

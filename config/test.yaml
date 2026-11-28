@@ -37,7 +37,7 @@ grid:
     name: b
     caption: \beta
 # name of the task to perform
-task: complexity
+task: kneadings
 # next entry must have the same name as value for "task" key
 # stores parameters for performing task function, depends on what
 # task function needs
@@ -99,6 +99,9 @@ route:
   start_pt:
   end_pt:
   map_only: 0
+  dt: 0.01
+  n:
+  skip: 0
 # information for saving files
 # "directory": where save it
 # "mask": what is the prefix

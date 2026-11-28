@@ -3,7 +3,7 @@ from concurrent.futures import ProcessPoolExecutor
 from itertools import groupby
 
 from src.plotting.plot_attractors import (plot_attractors_plt, get_face_sf_trajectory_3d_4d,
-                                          plot_thetrahedron, save_trajectory_to_txt, save_trajectory_to_npz)
+                                          plot_thetrahedron, save_trajectory_to_npz)
 from src.routing.route_exploring import *
 from src.symmetry.histogram import getSymmetryTypeByHistogram
 from src.system_analysis.taskutils import t
@@ -48,7 +48,7 @@ def _process_single_point(task_args):
 
     symm_type, symm_dist_t1, symm_dist_t2 = getSymmetryTypeByHistogram(traj_t0.T, nLevels=384, precision=0.1)
 
-    point_name = f"attr_{i}_{val_converted}_T{symm_type}"
+    point_name = f"attr_{i + 1:03d}_{val_converted}_T{symm_type}"
 
     data_dir = os.path.join(save_dir, "data")
 
@@ -65,7 +65,7 @@ def _process_single_point(task_args):
         ['phi0', 'phi1', 'phi2', 'phi3']
     )
 
-    print(f"[{i}] ({param_x:.6f}, {param_y:.6f}) seq={val_converted} T{symm_type} (dist_t1: {symm_dist_t1:.4f}, dist_t2: {symm_dist_t2:.4f})")
+    print(f"[{i + 1}] ({param_x:.6f}, {param_y:.6f}) seq={val_converted} T{symm_type} (dist_t1: {symm_dist_t1:.4f}, dist_t2: {symm_dist_t2:.4f})")
 
     fig, _ = plot_attractors_plt(
         trajs,

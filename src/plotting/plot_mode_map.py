@@ -8,6 +8,7 @@ from src.cuda_sweep.errors import errors
 from src.plotting.color_maps import SYMMETRY_TYPES_TO_COLOR, CHARSETS_TO_COLOR
 
 
+##### Kneadings color maps #####
 
 def set_binary_contrast_color_map(system_dim, kneadings_len):
     # простой способ, но не гарантирует контрастных цветов
@@ -137,6 +138,16 @@ def make_set_color_map(kneadings_len):
     return set_color_map
 
 
+kneadings_color_maps = {
+    'binary_contrast': set_binary_contrast_color_map,
+    'contrast': set_contrast_color_map,
+    'segmented': set_segmented_color_map,
+    None: set_contrast_color_map,
+}
+
+
+##### Auxiliary functions for mode maps #####
+
 def set_mode_map_size(param_x_count, param_y_count):
     size_x = param_x_count
     size_y = param_y_count
@@ -153,7 +164,7 @@ def set_mode_map_size(param_x_count, param_y_count):
 
 
 def prepare_mode_map(params_x, params_y, param_x_caption, param_y_caption, plot_settings):
-    """Auxilary: Настройка сетки параметров и оформления осей."""
+    """Auxiliary: Customizes the parameter grid and axes design"""
     mpl.rcParams.update(plot_settings)
 
     unique_params_x = np.unique(params_x)
@@ -216,6 +227,8 @@ def plot_grid_with_errors(x, y, grid_matrix, cmap, **kwargs):
 
     return mesh
 
+
+##### Mode map plotting functions for different tasks #####
 
 def plot_mode_map(kneadings_data, set_color_map, param_x_caption, param_y_caption, plot_settings):
     """Строит карту режимов на основе таблицы данных нидингов"""
