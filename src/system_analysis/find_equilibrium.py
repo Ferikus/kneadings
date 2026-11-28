@@ -51,9 +51,14 @@ def find_equilibrium_by_guess(rhs, jac, initial_guess, tol=1e-12):
 
 
 def correct_equilibrium_coords(rhs, jac, initial_guess, tol=1e-12):
-    inner_sf = find_equilibrium_by_guess(rhs, jac, initial_guess, tol)
-    if inner_sf is not None:
-        return inner_sf.coordinates
+    eq_obj = find_equilibrium_by_guess(rhs, jac, initial_guess, tol)
+    if eq_obj is not None:
+        inner_sf_np = np.array(eq_obj.coordinates)
+        initial_guess_np = np.array(initial_guess)
+        if np.linalg.norm(inner_sf_np - initial_guess_np) > 0.5:
+            print(f"Warning: Found equilibrium {eq_obj.coordinates}"
+                  f"deviated from initial guess {initial_guess} too much.")
+        return eq_obj.coordinates
     else:
         # raise ValueError("No equilibrium found")
         print(f"Warning: Couldn't find equilibrium by given guess {initial_guess}. The guess itself will be used.")
@@ -90,8 +95,8 @@ def find_init_pts(sys):
 
 if __name__ == "__main__":
     w = 0.0
-    a = -2.6
-    b = -1.9
+    a = 0.0
+    b = 0.0
     r = 1.0
 
     start_sys = so.FourBiharmonicPhaseOscillators(w, a, b, r)
@@ -108,8 +113,29 @@ if __name__ == "__main__":
                                    sf.ShgoEqFinder(1000, 1, 1e-10),
                                    sf.STD_PRECISION)
 
-    start_eq = None
     for eq in equilibria:  # перебираем все с.р., которые были найдены
-        if sf.is3DSaddleFocusWith1dU(eq, sf.STD_PRECISION):
-            start_eq = np.array(eq.coordinates)
-            print(f"{start_eq} with parameters ({w:.3f}, {a:.15f}, {b:.15f}, {r:.3f})")
+        if sf.isInCIR(eq.coordinates):
+            eq_type = eq.getEqType(sf.STD_PRECISION)
+
+            if eq_type == [3, 0, 0, 0, 0]:
+                eq_type_text = "Node Stable"
+            elif eq_type == [0, 0, 3, 0, 0]:
+                eq_type_text = "Node Unstable"
+            elif eq_type == [2, 0, 1, 0, 0]:
+                eq_type_text = "Saddle 1D Unstable"
+            elif eq_type == [1, 0, 2, 0, 0]:
+                eq_type_text = "Saddle 1D Stable"
+            elif eq_type == [3, 0, 0, 1, 0]:
+                eq_type_text = "Focus Stable"
+            elif eq_type == [0, 0, 3, 0, 1]:
+                eq_type_text = "Focus Unstable"
+            elif eq_type == [2, 0, 1, 1, 0]:
+                eq_type_text = "Saddle Focus 1D Unstable"
+            elif eq_type == [1, 0, 2, 0, 1]:
+                eq_type_text = "Saddle Focus 1D Stable"
+
+            print(f"Found equilibrium {eq.coordinates}\n"
+                  f"with eigenvalues {eq.eigenvalues}\n"
+                  f"and eigenvectors {eq.eigvectors}")
+            print(f"Type: {eq_type_text}")
+            print()
